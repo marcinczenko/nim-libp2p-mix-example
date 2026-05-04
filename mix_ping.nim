@@ -26,6 +26,28 @@ import libp2p/[
   ]
 
 const NumMixNodes = 10
+const MixBasePort = 4242
+
+proc generateLocalQuicMixNodeInfo(port: int): MixNodeInfo =
+  let
+    (mixPrivKey, mixPubKey) = generateKeyPair().expect("Generate key pair error")
+    keyPair = SkKeyPair.random(newRng()[])
+    pubKeyProto = PublicKey(scheme: Secp256k1, skkey: keyPair.pubkey)
+
+  MixNodeInfo(
+    peerId: PeerId.init(pubKeyProto).expect("PeerId init error"),
+    multiAddr: MultiAddress.init(fmt"/ip4/0.0.0.0/udp/{port}/quic-v1").tryGet(),
+    mixPubKey: mixPubKey,
+    mixPrivKey: mixPrivKey,
+    libp2pPubKey: keyPair.pubkey,
+    libp2pPrivKey: keyPair.seckey,
+  )
+
+proc generateLocalQuicMixNodeInfos(count: int, basePort: int): seq[MixNodeInfo] =
+  var nodeInfos = newSeq[MixNodeInfo](count)
+  for i in 0 ..< count:
+    nodeInfos[i] = generateLocalQuicMixNodeInfo(basePort + i)
+  nodeInfos
 
 proc createSwitch(
     multiAddr: MultiAddress, libp2pPrivKey: Opt[SkPrivateKey] = Opt.none(SkPrivateKey)
@@ -33,10 +55,11 @@ proc createSwitch(
   var rng = newRng()
   let skkey = libp2pPrivKey.valueOr(SkKeyPair.random(rng[]).seckey)
   let privKey = PrivateKey(scheme: Secp256k1, skkey: skkey)
-  newStandardSwitchBuilder(privKey = Opt.some(privKey), addrs = multiAddr).build()
+  newStandardSwitchBuilder(privKey = Opt.some(privKey), addrs = multiAddr, transport = TransportType.QUIC).build()
+
 
 proc mixPingSimulation() {.async: (raises: [Exception]).} =
-  let mixNodeInfos = MixNodeInfo.generateRandomMany(NumMixNodes)
+  let mixNodeInfos = generateLocalQuicMixNodeInfos(NumMixNodes, MixBasePort)
   var switches: seq[Switch] = @[]
   var mixProtos: seq[MixProtocol] = @[]
 
@@ -82,7 +105,8 @@ proc mixPingSimulation() {.async: (raises: [Exception]).} =
     mixProtos.add(proto)
 
   # Create a destination node (not part of the mix network)
-  let destNode = createSwitch(MultiAddress.init("/ip4/0.0.0.0/tcp/0").tryGet())
+  let destNode =
+    createSwitch(MultiAddress.init("/ip4/0.0.0.0/udp/0/quic-v1").tryGet())
   defer:
     await destNode.stop()
 
