@@ -26,9 +26,8 @@ import libp2p/[
   ]
 
 const NumMixNodes = 10
-const MixBasePort = 4242
 
-proc generateLocalQuicMixNodeInfo(port: int): MixNodeInfo =
+proc generateLocalQuicMixNodeInfo(): MixNodeInfo =
   let
     (mixPrivKey, mixPubKey) = generateKeyPair().expect("Generate key pair error")
     keyPair = SkKeyPair.random(newRng()[])
@@ -36,17 +35,17 @@ proc generateLocalQuicMixNodeInfo(port: int): MixNodeInfo =
 
   MixNodeInfo(
     peerId: PeerId.init(pubKeyProto).expect("PeerId init error"),
-    multiAddr: MultiAddress.init(fmt"/ip4/0.0.0.0/udp/{port}/quic-v1").tryGet(),
+    multiAddr: MultiAddress.init(fmt"/ip4/0.0.0.0/udp/0/quic-v1").tryGet(),
     mixPubKey: mixPubKey,
     mixPrivKey: mixPrivKey,
     libp2pPubKey: keyPair.pubkey,
     libp2pPrivKey: keyPair.seckey,
   )
 
-proc generateLocalQuicMixNodeInfos(count: int, basePort: int): seq[MixNodeInfo] =
-  var nodeInfos = newSeq[MixNodeInfo](count)
+proc generateLocalQuicMixNodeInfos(count: int): seq[MixNodeInfo] =
+  var nodeInfos: seq[MixNodeInfo] = newSeq[MixNodeInfo](count)
   for i in 0 ..< count:
-    nodeInfos[i] = generateLocalQuicMixNodeInfo(basePort + i)
+    nodeInfos[i] = generateLocalQuicMixNodeInfo()
   nodeInfos
 
 proc createSwitch(
@@ -59,7 +58,7 @@ proc createSwitch(
 
 
 proc mixPingSimulation() {.async: (raises: [Exception]).} =
-  let mixNodeInfos = generateLocalQuicMixNodeInfos(NumMixNodes, MixBasePort)
+  let mixNodeInfos = generateLocalQuicMixNodeInfos(NumMixNodes)
   var switches: seq[Switch] = @[]
   var mixProtos: seq[MixProtocol] = @[]
 
